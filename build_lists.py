@@ -14,9 +14,9 @@ this repository's latest release and is reported.
 Exit code: 0, all good; 1, the lists are written but there are problems; 2,
 nothing is written, or the lists are not to be used.
 
-In a GitHub workflow it also sets the output `publish`: true if a list changed.
-A platform's first lists are not published from a run with problems, as there is
-no earlier entry to keep.
+In a GitHub workflow it also sets two outputs: `publish`, true if a list changed,
+and `files`, the lists to publish. A platform's first lists are left out while it
+has problems, as there is no earlier entry to keep.
 
 From md-appsbuilder (github.com/sidecartridge/md-appsbuilder) updateapps.py at
 commit cfba494: the order of the versions, what is a beta and the
@@ -146,20 +146,23 @@ def read_platform(path: Path) -> dict:
     return platform
 
 
-def read_last_lists(platform_id: str) -> dict:
-    """{channel: list} of this repository's latest release, or {} if it has none
-    for the platform. It stops if they can't be read: taken as empty, every last
-    good entry would be lost."""
+def read_last_lists(platform_id: str) -> tuple:
+    """({channel: list}, whether they are the latest) of this repository's
+    releases, or ({}, False) if the platform was never published. It stops if they
+    can't be read: taken as empty, every last good entry would be lost."""
     try:
-        releases = published_releases(CATALOG_REPO)
         names = {channel: f"{platform_id}-apps{channel}.json" for channel in CHANNELS}
-        published = {a["name"] for release in releases for a in release["assets"]}
-        if not published & set(names.values()):
-            return {}
-        assets = asset_urls(fetch_json(f"{API}/{CATALOG_REPO}/releases/latest"))
+        with_lists = [release for release in published_releases(CATALOG_REPO)
+                      if {a["name"] for a in release["assets"]} & set(names.values())]
+        if not with_lists:
+            return {}, False
+        latest = fetch_json(f"{API}/{CATALOG_REPO}/releases/latest")["tag_name"]
+        # If a release without lists became the latest, the newest with them counts.
+        release = next((r for r in with_lists if r["tag_name"] == latest), with_lists[-1])
+        assets = asset_urls(release)
         lists = {channel: fetch_json(assets[name]) for channel, name in names.items()}
         last_good_versions(lists)
-        return lists
+        return lists, release["tag_name"] == latest
     except Exception as error:
         raise Stop(f"the lists of the latest release can't be read: {error!r}")
 
@@ -349,6 +352,7 @@ def make_lists(apps_versions: list) -> dict:
 def printable(text: str) -> str:
     """One line that any terminal can show, whatever a release holds."""
     text = " ".join(text.split()).encode("ascii", "backslashreplace").decode()
+    text = text.replace("##[", "## [")  # a command, in a GitHub workflow's log
     return text if len(text) <= 400 else text[:400] + "..."
 
 
@@ -368,18 +372,18 @@ def build(platforms: Path, out: Path) -> int:
     if not paths:
         raise Stop(f"no platform in {platforms}")
     schema = read_schema()
-    problems, files = [], {}
-    changed = first = False
+    problems, files, to_publish, changed = [], {}, [], False
 
     for path in paths:
         platform = read_platform(path)
         print(f"{path.stem}:")
-        last_lists = read_last_lists(path.stem)
-        first = first or not last_lists
+        last_lists, latest = read_last_lists(path.stem)
+        before = len(problems)
         good = last_good_versions(last_lists)
         lists = make_lists([read_app(app, platform["devices"], schema,
                                      good.get(app["uuid"], {}), problems.append)
                             for app in platform["apps"]])
+        held = not last_lists and len(problems) > before
         for channel, content in lists.items():
             name = f"{path.stem}-apps{channel}.json"
             try:
@@ -389,7 +393,9 @@ def build(platforms: Path, out: Path) -> int:
             text = json.dumps(content, ensure_ascii=False, indent=2) + "\n"
             files[name] = text.encode("utf-8")
             same = content == last_lists.get(channel)
-            changed = changed or not same
+            if not held:
+                to_publish.append(name)
+                changed = changed or not same or not latest
             print(f"  {name}: {len(content['apps'])} app(s), {'unchanged' if same else 'changed'}")
 
     out.mkdir(parents=True, exist_ok=True)
@@ -398,9 +404,9 @@ def build(platforms: Path, out: Path) -> int:
     for problem in problems:
         print(printable(f"PROBLEM: {problem}"))
     if "GITHUB_OUTPUT" in os.environ:
-        publish = changed and not (first and problems)
         with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as output:
-            output.write(f"publish={'true' if publish else 'false'}\n")
+            output.write(f"publish={'true' if changed else 'false'}\n"
+                         f"files={' '.join(to_publish)}\n")
     return 1 if problems else 0
 
 

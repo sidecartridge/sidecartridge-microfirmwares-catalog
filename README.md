@@ -35,7 +35,9 @@ The latest ones are always at `https://github.com/sidecartridge/sidecartridge-mi
 
 ## Publishing
 
-The workflow [Publish the lists](.github/workflows/publish.yml) runs once a day, and by hand with `gh workflow run publish.yml`. It makes a new release only if a list has changed. A failed run means that an app has a problem or that nothing could be built: its log says which.
+The workflow [Publish the lists](.github/workflows/publish.yml) runs once a day, and by hand with `gh workflow run publish.yml`. It makes a new release only if a list has changed. A failed run means that an app has a problem, or that nothing could be built or published: its log says which.
+
+Any other release made in this repository must not be the latest one (`gh release create --latest=false`), or the addresses above stop working until the next run.
 
 To go back to earlier lists, stop the workflow first, or its next run publishes the new ones again:
 

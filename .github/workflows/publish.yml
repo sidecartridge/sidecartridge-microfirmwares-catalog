@@ -21,7 +21,10 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
+      # main as it is now: running an old run again must not publish old lists.
       - uses: actions/checkout@v7
+        with:
+          ref: main
       - uses: actions/setup-python@v7
         with:
           python-version: "3.13"
@@ -42,11 +45,13 @@ jobs:
       - name: Publish them
         if: steps.build.outputs.publish == 'true' && github.ref == 'refs/heads/main'
         run: |
-          gh release create "lists-$(date -u +%Y-%m-%d)-$GITHUB_RUN_NUMBER" dist/*.json \
-            --latest --target "$GITHUB_SHA" \
+          gh release create "lists-$(date -u +%Y-%m-%d-%H%M%S)" $FILES \
+            --latest --target "$(git rev-parse HEAD)" \
             --title "App lists, $(date -u '+%Y-%m-%d %H:%M') UTC" \
             --notes "Built by $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
+        working-directory: dist
         env:
+          FILES: ${{ steps.build.outputs.files }}
           GH_TOKEN: ${{ github.token }}
 
       - name: Fail if there were problems

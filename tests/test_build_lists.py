@@ -391,11 +391,6 @@ class LastGood(Case):
                 self.github.releases["me/a"] = [good[0], changed, good[2]]
                 self.assertEqual(self.build(code), self.before)
 
-    def test_a_catalogue_release_without_the_lists_stops_everything(self):
-        self.github.publish(bl.CATALOG_REPO, "2", {"other.json": b"{}"})
-        with self.assertRaises(bl.Stop):
-            self.build(0)
-
     def test_a_platform_never_published_starts_empty(self):
         self.github.releases[bl.CATALOG_REPO] = []
         self.github.publish(bl.CATALOG_REPO, "1", {"atari-st-apps.json": b"{}"})
@@ -467,7 +462,9 @@ class Publish(Case):
         path.write_text("")
         with mock.patch.dict("os.environ", GITHUB_OUTPUT=str(path)):
             self.build(code)
-        self.assertEqual(path.read_text(), f"publish={expected}\n")
+        publish, files = path.read_text().splitlines()
+        self.assertEqual(publish, f"publish={expected}")
+        return files.removeprefix("files=").split()
 
     def test_only_a_change_is_published(self):
         self.github.publish_app("me/a", UUID_A, "v1.0.0")
@@ -476,6 +473,57 @@ class Publish(Case):
         self.assert_publish(0, "false")
         self.github.publish_app("me/a", UUID_A, "v1.0.0", description=f"New text. {DOCS}")
         self.assert_publish(0, "true")
+
+    def test_a_new_platform_with_problems_holds_only_its_own_lists(self):
+        lists = [f"atari-2600-apps{c}.json" for c in bl.CHANNELS]
+        self.github.publish_app("me/a", UUID_A, "v1.0.0")
+        self.assertEqual(self.assert_publish(0, "true"), lists)
+        self.publish_lists()
+        other = self.folder / "platforms" / "atari-7800.json"
+        other.write_text(json.dumps({"devices": ["2600"], "apps": [{"repo": "me/b", "uuid": UUID_B}]}))
+        self.github.publish_app("me/b", UUID_B, "v1.0.0", tags=[])
+        self.assertEqual(self.assert_publish(1, "false"), lists)
+        self.github.publish_app("me/a", UUID_A, "v1.1.0")
+        self.assertEqual(self.assert_publish(1, "true"), lists)
+        # And a problem in the old platform does not hold the new one.
+        self.github.publish_app("me/a", UUID_A, "v1.2.0", tags=[])
+        self.github.publish_app("me/b", UUID_B, "v1.0.0")
+        self.assertEqual(len(self.assert_publish(1, "true")), 6)
+
+    def test_lists_that_are_not_in_the_latest_release_are_published_again(self):
+        self.github.publish_app("me/a", UUID_A, "v1.0.0")
+        before = self.build(0)
+        self.publish_lists()
+        self.github.publish(bl.CATALOG_REPO, "firmware", {"app.uf2": b""})
+        self.github.releases["me/a"] = urllib.error.URLError("no answer")
+        self.assert_publish(1, "true")
+        self.assertEqual(self.build(1), before)
+
+    def test_a_newer_release_that_is_not_the_latest_changes_nothing(self):
+        self.github.publish_app("me/a", UUID_A, "v1.0.0")
+        self.build(0)
+        self.publish_lists()
+        latest = json.dumps(self.github.releases[bl.CATALOG_REPO][0]).encode()
+        self.github.publish(bl.CATALOG_REPO, "firmware", {"app.uf2": b""})
+        self.github.answers[f"{bl.API}/{bl.CATALOG_REPO}/releases/latest"] = latest
+        self.assert_publish(0, "false")
+
+    def test_going_back_to_an_older_release_counts_from_it(self):
+        self.github.publish_app("me/a", UUID_A, "v1.0.0")
+        self.build(0)
+        self.publish_lists("1")
+        older = json.dumps(self.github.releases[bl.CATALOG_REPO][0]).encode()
+        self.github.publish_app("me/a", UUID_A, "v1.1.0")
+        self.build(0)
+        self.publish_lists("2")
+        self.github.answers[f"{bl.API}/{bl.CATALOG_REPO}/releases/latest"] = older
+        self.assert_publish(0, "true")
+
+    def test_text_from_a_release_is_never_a_workflow_command(self):
+        self.github.publish("me/a", "##[error]x", {f"{UUID_A}.json": b"::error::##[add-mask]a"})
+        self.build(1)
+        self.assertNotIn("##[", self.output.getvalue())
+        self.assertFalse(any(line.startswith("::") for line in self.output.getvalue().splitlines()))
 
     def test_the_first_lists_are_not_published_with_problems(self):
         self.github.publish_app("me/a", UUID_A, "v1.0.0", tags=[])
