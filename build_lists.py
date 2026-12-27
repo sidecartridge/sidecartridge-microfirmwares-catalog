@@ -14,6 +14,10 @@ this repository's latest release and is reported.
 Exit code: 0, all good; 1, the lists are written but there are problems; 2,
 nothing is written, or the lists are not to be used.
 
+In a GitHub workflow it also sets the output `publish`: true if a list changed.
+A platform's first lists are not published from a run with problems, as there is
+no earlier entry to keep.
+
 From md-appsbuilder (github.com/sidecartridge/md-appsbuilder) updateapps.py at
 commit cfba494: the order of the versions, what is a beta and the
 normalization of the tags and the devices.
@@ -365,11 +369,13 @@ def build(platforms: Path, out: Path) -> int:
         raise Stop(f"no platform in {platforms}")
     schema = read_schema()
     problems, files = [], {}
+    changed = first = False
 
     for path in paths:
         platform = read_platform(path)
         print(f"{path.stem}:")
         last_lists = read_last_lists(path.stem)
+        first = first or not last_lists
         good = last_good_versions(last_lists)
         lists = make_lists([read_app(app, platform["devices"], schema,
                                      good.get(app["uuid"], {}), problems.append)
@@ -382,14 +388,19 @@ def build(platforms: Path, out: Path) -> int:
                 raise Stop(f"{name} is not valid: {error.message}")
             text = json.dumps(content, ensure_ascii=False, indent=2) + "\n"
             files[name] = text.encode("utf-8")
-            state = "unchanged" if content == last_lists.get(channel) else "changed"
-            print(f"  {name}: {len(content['apps'])} app(s), {state}")
+            same = content == last_lists.get(channel)
+            changed = changed or not same
+            print(f"  {name}: {len(content['apps'])} app(s), {'unchanged' if same else 'changed'}")
 
     out.mkdir(parents=True, exist_ok=True)
     for name, data in files.items():
         (out / name).write_bytes(data)
     for problem in problems:
         print(printable(f"PROBLEM: {problem}"))
+    if "GITHUB_OUTPUT" in os.environ:
+        publish = changed and not (first and problems)
+        with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as output:
+            output.write(f"publish={'true' if publish else 'false'}\n")
     return 1 if problems else 0
 
 

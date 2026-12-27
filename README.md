@@ -4,7 +4,7 @@ Builds the lists of SidecarTridge's own microfirmware apps for the Multi-device 
 
 The [Microfirmware Store](https://md-store.sidecartridge.com) reads these lists and serves them, with those of other creators, to the devices. Install apps from there or from your device, not from this repository.
 
-In development: no list is published yet. The Atari ST's list is still built by [md-appsbuilder](https://github.com/sidecartridge/md-appsbuilder).
+The Atari ST's list is still built by [md-appsbuilder](https://github.com/sidecartridge/md-appsbuilder).
 
 ## Adding an app
 
@@ -30,6 +30,21 @@ The newest version must also have an icon of its own (a PNG, over https), at lea
 | `<platform>-apps.json` | Every app at its newest version, betas included |
 | `<platform>-apps-test.json` | Those whose newest version is a beta: `alpha` or `beta` in its text |
 | `<platform>-apps-dev.json` | None yet |
+
+The latest ones are always at `https://github.com/sidecartridge/sidecartridge-microfirmwares-catalog/releases/latest/download/<file>`, for example [atari-2600-apps.json](https://github.com/sidecartridge/sidecartridge-microfirmwares-catalog/releases/latest/download/atari-2600-apps.json).
+
+## Publishing
+
+The workflow [Publish the lists](.github/workflows/publish.yml) runs once a day, and by hand with `gh workflow run publish.yml`. It makes a new release only if a list has changed. A failed run means that an app has a problem or that nothing could be built: its log says which.
+
+To go back to earlier lists, stop the workflow first, or its next run publishes the new ones again:
+
+```bash
+gh workflow disable publish.yml
+gh release edit <tag of the good release> --latest
+```
+
+Once the cause is fixed, `gh workflow enable publish.yml`.
 
 ## Building them
 

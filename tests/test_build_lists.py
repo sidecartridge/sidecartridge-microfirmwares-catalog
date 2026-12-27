@@ -461,6 +461,38 @@ class LastGood(Case):
             self.build(0)
 
 
+class Publish(Case):
+    def assert_publish(self, code, expected):
+        path = self.folder / "github_output"
+        path.write_text("")
+        with mock.patch.dict("os.environ", GITHUB_OUTPUT=str(path)):
+            self.build(code)
+        self.assertEqual(path.read_text(), f"publish={expected}\n")
+
+    def test_only_a_change_is_published(self):
+        self.github.publish_app("me/a", UUID_A, "v1.0.0")
+        self.assert_publish(0, "true")
+        self.publish_lists()
+        self.assert_publish(0, "false")
+        self.github.publish_app("me/a", UUID_A, "v1.0.0", description=f"New text. {DOCS}")
+        self.assert_publish(0, "true")
+
+    def test_the_first_lists_are_not_published_with_problems(self):
+        self.github.publish_app("me/a", UUID_A, "v1.0.0", tags=[])
+        self.assert_publish(1, "false")
+        self.name_apps()
+        self.assert_publish(0, "true")
+
+    def test_later_lists_are_published_with_problems_if_they_changed(self):
+        self.github.publish_app("me/a", UUID_A, "v1.0.0")
+        self.build(0)
+        self.publish_lists()
+        self.github.publish_app("me/a", UUID_A, "v1.2.0", tags=[])
+        self.assert_publish(1, "false")
+        self.github.publish_app("me/a", UUID_A, "v1.1.0")
+        self.assert_publish(1, "true")
+
+
 class ExitCode(unittest.TestCase):
     def run_main(self, result):
         with mock.patch.object(bl, "build", side_effect=[result]), \
