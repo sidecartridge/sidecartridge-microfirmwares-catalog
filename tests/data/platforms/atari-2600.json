@@ -1,0 +1,9 @@
+{
+  "devices": ["2600"],
+  "apps": [
+    {
+      "repo": "sidecartridge/md2600-template",
+      "uuid": "6676aa9d-e87e-41f4-b036-9e9b92217bfb"
+    }
+  ]
+}
