@@ -1,0 +1,2 @@
+packaging>=24,<27
+jsonschema>=4,<5

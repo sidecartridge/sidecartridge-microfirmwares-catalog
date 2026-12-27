@@ -1,0 +1,18 @@
+{
+  "tags": {
+    "ROM": ["roms"],
+    "HD": ["hard disk", "hard-disk", "harddisk"],
+    "Floppy": ["floppies"],
+    "Emulation": ["emulator"],
+    "Development": ["dev", "developer", "cli"],
+    "Troubleshooting": ["debug"],
+    "Scripting": ["worker", "javascript"],
+    "File Browser": ["filebrowser"],
+    "Catalogs": ["catalog", "catalogue", "catalogues"],
+    "GEMDRIVE": ["gem drive"],
+    "Demo": []
+  },
+  "devices": {
+    "2600": ["Atari 2600", "Atari VCS", "VCS"]
+  }
+}
